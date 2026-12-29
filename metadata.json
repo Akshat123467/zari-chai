@@ -1,0 +1,6 @@
+{
+  "name": "BuildTakeoffCalc",
+  "description": "Production-ready construction and material takeoff calculator suite with 15 interactive calculators, live 2D SVG blueprint diagrams, Imperial/Metric switching, 48+ preset dimensions, Gemini estimator chat, and jobsite photo analysis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
