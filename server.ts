@@ -17,11 +17,24 @@ const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
 function getSiteUrl(): string {
-  const configured =
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    process.env.SITE_URL?.trim() ||
-    process.env.APP_URL?.trim();
-  return (configured && configured.startsWith('http') ? configured : 'https://quantifybuilt.vercel.app').replace(/\/+$/, '');
+  const candidates = [
+    process.env.NEXT_PUBLIC_SITE_URL?.trim(),
+    process.env.SITE_URL?.trim(),
+    process.env.APP_URL?.trim(),
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    try {
+      const normalized = raw.startsWith('http') ? raw : `https://${raw}`;
+      const u = new URL(normalized);
+      if ((u.protocol === 'https:' || u.protocol === 'http:') && u.hostname.includes('.')) {
+        return normalized.replace(/\/+$/, '');
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  return 'https://quantifybuilt.vercel.app';
 }
 
 const ai = new GoogleGenAI({
@@ -58,7 +71,10 @@ function injectSeoIntoHtml(html: string, pathname: string, siteUrl: string): str
   const safeDesc = escapeHtml(seo.description);
   const safeOgImage = escapeHtml(`${siteUrl}/og-image.jpg`);
 
-  return html
+  const cleaned = html
+    .replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>\s*/gi, '')
+    .replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>\s*/gi, '')
+    .replace(/<script\s+type="application\/ld\+json">[\s\S]*?<\/script>\s*/gi, '')
     .replace(/<title>.*?<\/title>/s, `<title>${safeTitle}</title>`)
     .replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`)
     .replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`)
@@ -66,8 +82,12 @@ function injectSeoIntoHtml(html: string, pathname: string, siteUrl: string): str
     .replace(/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:image" content="${safeOgImage}" />`)
     .replace(/<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`)
     .replace(/<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:description" content="${safeDesc}" />`)
-    .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:image" content="${safeOgImage}" />`)
-    .replace('<!--SSR_HEAD_TAGS-->', buildSsrHeadTags(pathname, siteUrl));
+    .replace(/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:image" content="${safeOgImage}" />`);
+
+  const tags = buildSsrHeadTags(pathname, siteUrl);
+  return cleaned.includes('<!--SSR_HEAD_TAGS-->')
+    ? cleaned.replace('<!--SSR_HEAD_TAGS-->', tags)
+    : cleaned.replace('</head>', `    ${tags}\n  </head>`);
 }
 
 function isKnownPageRoute(pathname: string): boolean {
